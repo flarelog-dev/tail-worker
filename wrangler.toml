@@ -1,0 +1,43 @@
+name = "flarelog-tail-worker"
+main = "src/index.ts"
+compatibility_date = "2024-01-01"
+
+[vars]
+FLARELOG_ENDPOINT = "https://flarelog.dev/api/trpc/log.ingest"
+
+# Configure which producer Workers to monitor
+# Add your producer Worker names here
+[[tail_consumers]]
+service = "your-producer-worker-1"
+
+[[tail_consumers]]
+service = "your-producer-worker-2"
+
+# Secrets (set via wrangler secret put):
+# FLARELOG_API_KEY - Your FlareLog API key
+# FLARELOG_PROJECT - Your FlareLog project slug
+# ALERT_WEBHOOK_URL - Optional: webhook for critical alerts (Slack/Discord/HTTP)
+
+# Optional: Alert configuration
+[vars]
+ALERT_ON_CPU_EXCEEDED = "true"
+ALERT_ON_MEMORY_EXCEEDED = "true"
+ALERT_ON_EXCEPTION = "true"
+ALERT_ON_EXCEEDED_CPU = "true"
+
+# Optional: Filtering
+[vars]
+MIN_LOG_LEVEL = "warn"
+FORWARD_CONSOLE_LOGS = "true"
+FORWARD_EXCEPTIONS = "true"
+FORWARD_OUTCOMES = "true"
+
+# Optional: Batching
+[vars]
+BATCH_SIZE = "10"
+BATCH_TIMEOUT_MS = "5000"
+
+# Optional: Performance thresholds
+[vars]
+CPU_THRESHOLD_MS = "50"
+DURATION_THRESHOLD_MS = "1000"
