@@ -81,12 +81,17 @@ npm run deploy
 | `FLARELOG_PROJECT` | Yes | - | Your FlareLog project slug |
 | `FLARELOG_ENDPOINT` | No | `https://flarelog.dev/api/trpc/log.ingest` | FlareLog API endpoint |
 | `ALERT_WEBHOOK_URL` | No | - | Webhook URL for critical alerts |
-| `ALERT_ON_CPU_EXCEEDED` | No | `true` | Alert when CPU limit exceeded |
+ | `ALERT_ON_CPU_EXCEEDED` | No | `true` | Alert when CPU limit exceeded |
 | `ALERT_ON_MEMORY_EXCEEDED` | No | `true` | Alert when memory limit exceeded |
 | `ALERT_ON_EXCEPTION` | No | `true` | Alert on unhandled exceptions |
 | `ALERT_ON_EXCEEDED_CPU` | No | `true` | Alert on CPU threshold |
+| `ALERT_ON_COST_SPIKE` | No | `true` | Alert on cost spikes |
 | `CPU_THRESHOLD_MS` | No | `50` | CPU usage threshold (ms) |
 | `DURATION_THRESHOLD_MS` | No | `1000` | Request duration threshold (ms) |
+| `TRACK_COST` | No | `true` | Enable cost tracking per request |
+| `PRICING_TIER` | No | `paid` | Cloudflare pricing tier (free, paid, enterprise) |
+| `COST_THRESHOLD_USD` | No | `0.001` | Cost threshold per request (USD) |
+| `COST_SPIKE_MULTIPLIER` | No | `3` | Cost spike multiplier above average |
 | `MIN_LOG_LEVEL` | No | `warn` | Minimum log level to forward |
 | `FORWARD_CONSOLE_LOGS` | No | `true` | Forward console.log output |
 | `FORWARD_EXCEPTIONS` | No | `true` | Forward exceptions |
@@ -103,8 +108,29 @@ The Tail Worker can send alerts for critical events:
 - **Exception**: Unhandled exception occurred
 - **CPU threshold**: CPU usage above threshold
 - **Duration threshold**: Request took too long
+- **Cost spike**: Cost is X times above average (configurable multiplier)
+- **Cost threshold**: Single request cost exceeds threshold (configurable USD)
 
 Alerts are sent via webhook (Slack/Discord/HTTP) with 1-minute cooldown between same alerts.
+
+### Cost Tracking
+
+The Tail Worker estimates cost per request based on:
+- CPU time (ms)
+- Memory usage (bytes)
+- Cloudflare pricing tier (free/paid/enterprise)
+
+**Cost estimation formula:**
+```
+Cost = (Request base cost) + (CPU time × Memory × Compute rate)
+```
+
+**Example costs:**
+- Simple request: ~$0.000001
+- Heavy computation: ~$0.0001
+- Cost spike: 3x+ above average
+
+Cost data is included in all log entries as `estimatedCost` and `estimatedCostUsd`.
 
 ### Slack Webhook Format
 
@@ -114,6 +140,8 @@ Alerts are sent via webhook (Slack/Discord/HTTP) with 1-minute cooldown between 
   "type": "exception",
   "scriptName": "my-worker",
   "outcome": "exception",
+  "estimatedCost": 0.000123,
+  "estimatedCostUsd": 0.000123,
   "timestamp": "2024-01-01T00:00:00.000Z"
 }
 ```
@@ -123,6 +151,7 @@ Alerts are sent via webhook (Slack/Discord/HTTP) with 1-minute cooldown between 
 ### From Tail Worker (infrastructure)
 - Worker outcomes (ok, exception, exceeded CPU/memory)
 - CPU time and memory usage
+- **Estimated cost per request (USD)**
 - Console log output (debug, info, warn, error)
 - Unhandled exceptions with stack traces
 - Request/response details (method, URL, status)
