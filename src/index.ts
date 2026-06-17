@@ -8,6 +8,35 @@ import { transformTailEvent } from "./transformer";
 import { FlareLogClient } from "./flarelog-client";
 import { AlertManager } from "./alerts";
 
+// Cloudflare Workers pricing (per million requests)
+const PRICING_RATES = {
+  free: 0, // Free tier
+  paid: 0.30, // $0.30 per million requests + $12.50 per million GB-seconds
+  enterprise: 0.25, // Custom pricing, using $0.25 as estimate
+};
+
+// CPU time to cost conversion (approximate)
+// Workers are billed by CPU time (ms) and memory (GB)
+function estimateCost(
+  cpuTimeMs: number | undefined,
+  memoryBytes: number | undefined,
+  pricingTier: "free" | "paid" | "enterprise"
+): number | undefined {
+  if (!cpuTimeMs || pricingTier === "free") return undefined;
+
+  // Convert CPU time to GB-seconds
+  // Assuming average memory usage of 128MB (0.128 GB)
+  const memoryGB = (memoryBytes || 128 * 1024 * 1024) / (1024 * 1024 * 1024);
+  const cpuSeconds = cpuTimeMs / 1000;
+  const gbSeconds = memoryGB * cpuSeconds;
+
+  // Calculate cost
+  const requestCost = PRICING_RATES[pricingTier] / 1_000_000; // Cost per request
+  const computeCost = (gbSeconds / 1_000_000) * 12.50; // $12.50 per million GB-seconds
+
+  return requestCost + computeCost;
+}
+
 export default {
   async tail(
     events: TailItem[],
@@ -26,6 +55,15 @@ export default {
       const allLogs: ReturnType<typeof transformTailEvent> = [];
 
       for (const event of events) {
+        // Estimate cost if tracking is enabled
+        if (config.trackCost) {
+          event.estimatedCost = estimateCost(
+            event.cpuTime,
+            event.memoryUsage,
+            config.pricingTier
+          );
+        }
+
         // Check for alerts on critical events
         await alertManager.checkAndAlert(event);
 

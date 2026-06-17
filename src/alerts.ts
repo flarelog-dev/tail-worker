@@ -7,6 +7,8 @@ export class AlertManager {
   private config: AlertConfig;
   private lastAlertTimestamps: Map<string, number> = new Map();
   private alertCooldownMs = 60000; // 1 minute cooldown between same alerts
+  private costHistory: Map<string, number[]> = new Map(); // Track recent costs per worker
+  private costHistoryWindow = 100; // Keep last 100 costs for average
 
   constructor(config: AlertConfig) {
     this.config = config;
@@ -42,7 +44,50 @@ export class AlertManager {
       alerts.push(this.sendAlert("duration_threshold", item));
     }
 
+    // Check for cost spikes
+    if (this.config.onCostSpike && item.estimatedCost) {
+      const costAlert = this.checkCostSpike(item);
+      if (costAlert) {
+        alerts.push(this.sendAlert("cost_spike", item));
+      }
+    }
+
+    // Check for cost threshold
+    if (
+      this.config.costThresholdUsd > 0 &&
+      item.estimatedCost &&
+      item.estimatedCost > this.config.costThresholdUsd
+    ) {
+      alerts.push(this.sendAlert("cost_threshold", item));
+    }
+
     await Promise.all(alerts);
+  }
+
+  private checkCostSpike(item: TailItem): boolean {
+    if (!item.estimatedCost || !item.scriptName) return false;
+
+    const history = this.costHistory.get(item.scriptName) || [];
+    history.push(item.estimatedCost);
+
+    // Keep only last N entries
+    if (history.length > this.costHistoryWindow) {
+      history.shift();
+    }
+
+    this.costHistory.set(item.scriptName, history);
+
+    // Need at least 10 data points to calculate average
+    if (history.length < 10) return false;
+
+    const avg = history.reduce((a, b) => a + b, 0) / history.length;
+    
+    // Check if current cost is X times above average
+    if (avg > 0 && item.estimatedCost > avg * this.config.costSpikeMultiplier) {
+      return true;
+    }
+
+    return false;
   }
 
   private async sendAlert(type: string, item: TailItem): Promise<void> {
@@ -71,6 +116,8 @@ export class AlertManager {
       memory_exceeded: `⚠️ Worker "${item.scriptName}" exceeded memory limit`,
       cpu_threshold: `📊 Worker "${item.scriptName}" CPU usage high (${item.cpuTime}ms)`,
       duration_threshold: `⏱️ Worker "${item.scriptName}" slow (${item.duration}ms)`,
+      cost_spike: `💰 Worker "${item.scriptName}" cost spike detected ($${item.estimatedCost?.toFixed(6)})`,
+      cost_threshold: `💸 Worker "${item.scriptName}" cost above threshold ($${item.estimatedCost?.toFixed(6)})`,
     };
 
     return messages[type] ?? `Alert for ${item.scriptName}: ${type}`;
@@ -91,6 +138,7 @@ export class AlertManager {
       cpuTime: item.cpuTime,
       memoryUsage: item.memoryUsage,
       duration: item.duration,
+      estimatedCost: item.estimatedCost,
       timestamp: new Date(item.eventTimestamp).toISOString(),
       url: item.event?.request?.url,
       method: item.event?.request?.method,

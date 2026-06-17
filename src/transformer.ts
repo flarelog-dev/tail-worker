@@ -123,17 +123,25 @@ function transformOutcome(
     responseStreamDisconnected: "WARN",
   };
 
+  const metadata: Record<string, unknown> = {
+    ...baseMetadata,
+    cpuTime: item.cpuTime,
+    memoryUsage: item.memoryUsage,
+    duration: item.duration,
+  };
+
+  // Add estimated cost if available
+  if (item.estimatedCost) {
+    metadata.estimatedCost = item.estimatedCost;
+    metadata.estimatedCostUsd = item.estimatedCost;
+  }
+
   return {
     timestamp: new Date(item.eventTimestamp).toISOString(),
     level: levelMap[item.outcome] ?? "INFO",
     message: `Worker ${item.scriptName} completed with outcome: ${item.outcome}`,
     source: `${item.scriptName}:outcome`,
-    metadata: {
-      ...baseMetadata,
-      cpuTime: item.cpuTime,
-      memoryUsage: item.memoryUsage,
-      duration: item.duration,
-    },
+    metadata,
   };
 }
 
@@ -141,17 +149,25 @@ function transformPerformance(
   item: TailItem,
   baseMetadata: Record<string, unknown>
 ): FlareLogEntry {
+  const metadata: Record<string, unknown> = {
+    ...baseMetadata,
+    cpuTimeMs: item.cpuTime,
+    memoryUsageBytes: item.memoryUsage,
+    durationMs: item.duration,
+  };
+
+  // Add estimated cost if available
+  if (item.estimatedCost) {
+    metadata.estimatedCost = item.estimatedCost;
+    metadata.estimatedCostUsd = item.estimatedCost;
+  }
+
   return {
     timestamp: new Date(item.eventTimestamp).toISOString(),
     level: "INFO",
     message: `Performance metrics for ${item.scriptName}`,
     source: `${item.scriptName}:performance`,
-    metadata: {
-      ...baseMetadata,
-      cpuTimeMs: item.cpuTime,
-      memoryUsageBytes: item.memoryUsage,
-      durationMs: item.duration,
-    },
+    metadata,
   };
 }
 

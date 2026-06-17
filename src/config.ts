@@ -23,6 +23,9 @@ export function loadConfig(env: Record<string, string>): TailWorkerConfig {
     onExceededCpu: env.ALERT_ON_EXCEEDED_CPU !== "false",
     cpuThresholdMs: parseInt(env.CPU_THRESHOLD_MS ?? "50", 10),
     durationThresholdMs: parseInt(env.DURATION_THRESHOLD_MS ?? "1000", 10),
+    costThresholdUsd: parseFloat(env.COST_THRESHOLD_USD ?? "0.001"),
+    onCostSpike: env.ALERT_ON_COST_SPIKE !== "false",
+    costSpikeMultiplier: parseFloat(env.COST_SPIKE_MULTIPLIER ?? "3"),
   };
 
   return {
@@ -36,5 +39,7 @@ export function loadConfig(env: Record<string, string>): TailWorkerConfig {
     forwardOutcomes: env.FORWARD_OUTCOMES !== "false",
     batchSize: parseInt(env.BATCH_SIZE ?? "10", 10),
     batchTimeoutMs: parseInt(env.BATCH_TIMEOUT_MS ?? "5000", 10),
+    trackCost: env.TRACK_COST !== "false",
+    pricingTier: (env.PRICING_TIER as "free" | "paid" | "enterprise") ?? "paid",
   };
 }

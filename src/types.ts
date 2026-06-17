@@ -36,6 +36,8 @@ export interface TailItem {
   colo?: string;
   /** Subrequests made */
   subrequests?: number;
+  /** Estimated cost in USD (based on CPU time) */
+  estimatedCost?: number;
 }
 
 export type TailOutcome =
@@ -93,6 +95,12 @@ export interface AlertConfig {
   onExceededCpu: boolean;
   cpuThresholdMs: number;
   durationThresholdMs: number;
+  /** Cost threshold in USD per request */
+  costThresholdUsd: number;
+  /** Alert on cost spikes */
+  onCostSpike: boolean;
+  /** Cost spike threshold (multiplier above average) */
+  costSpikeMultiplier: number;
 }
 
 export interface TailWorkerConfig {
@@ -106,6 +114,10 @@ export interface TailWorkerConfig {
   forwardOutcomes: boolean;
   batchSize: number;
   batchTimeoutMs: number;
+  /** Track and alert on cost */
+  trackCost: boolean;
+  /** Cloudflare Workers pricing tier (free, paid, enterprise) */
+  pricingTier: "free" | "paid" | "enterprise";
 }
 
 export interface ExecutionContext {
