@@ -43,11 +43,8 @@ npm install
 ### 3. Configure secrets
 
 ```bash
-# Set your FlareLog API key
+# Set your FlareLog API key (scoped to your project)
 wrangler secret put FLARELOG_API_KEY
-
-# Set your FlareLog project slug
-wrangler secret put FLARELOG_PROJECT
 
 # Optional: Set alert webhook URL (Slack/Discord/HTTP)
 wrangler secret put ALERT_WEBHOOK_URL
@@ -77,8 +74,7 @@ npm run deploy
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
-| `FLARELOG_API_KEY` | Yes | - | Your FlareLog API key |
-| `FLARELOG_PROJECT` | Yes | - | Your FlareLog project slug |
+| `FLARELOG_API_KEY` | Yes | - | Your FlareLog API key (scoped to a project) |
 | `FLARELOG_ENDPOINT` | No | `https://flarelog.dev/api/trpc/log.ingest` | FlareLog API endpoint |
 | `ALERT_WEBHOOK_URL` | No | - | Webhook URL for critical alerts |
  | `ALERT_ON_CPU_EXCEEDED` | No | `true` | Alert when CPU limit exceeded |
@@ -111,7 +107,7 @@ The Tail Worker can send alerts for critical events:
 - **Cost spike**: Cost is X times above average (configurable multiplier)
 - **Cost threshold**: Single request cost exceeds threshold (configurable USD)
 
-Alerts are sent via webhook (Slack/Discord/HTTP) with 1-minute cooldown between same alerts.
+Alerts are emitted as `ERROR`-level logs and sent to FlareLog, which can email you automatically based on your project alert settings. They also support webhook delivery (Slack/Discord/HTTP) with 1-minute cooldown between same alerts.
 
 ### Cost Tracking
 
