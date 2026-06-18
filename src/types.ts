@@ -105,7 +105,6 @@ export interface AlertConfig {
 
 export interface TailWorkerConfig {
   apiKey: string;
-  project: string;
   endpoint: string;
   alertConfig: AlertConfig;
   minLogLevel: string;

@@ -14,8 +14,7 @@ service = "your-producer-worker-1"
 service = "your-producer-worker-2"
 
 # Secrets (set via wrangler secret put):
-# FLARELOG_API_KEY - Your FlareLog API key
-# FLARELOG_PROJECT - Your FlareLog project slug
+# FLARELOG_API_KEY - Your FlareLog API key (scoped to a project)
 # ALERT_WEBHOOK_URL - Optional: webhook for critical alerts (Slack/Discord/HTTP)
 
 # Optional: Alert configuration

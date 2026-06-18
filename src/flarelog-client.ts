@@ -5,12 +5,10 @@ import type { FlareLogEntry } from "./types";
 
 export class FlareLogClient {
   private apiKey: string;
-  private project: string;
   private endpoint: string;
 
-  constructor(apiKey: string, project: string, endpoint: string) {
+  constructor(apiKey: string, endpoint: string) {
     this.apiKey = apiKey;
-    this.project = project;
     this.endpoint = endpoint;
   }
 
@@ -19,7 +17,6 @@ export class FlareLogClient {
 
     const payload = {
       apiKey: this.apiKey,
-      project: this.project,
       logs: logs.map((log) => ({
         ...log,
         timestamp: log.timestamp ?? new Date().toISOString(),

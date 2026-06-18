@@ -45,11 +45,7 @@ export default {
   ): Promise<void> {
     try {
       const config = loadConfig(env);
-      const client = new FlareLogClient(
-        config.apiKey,
-        config.project,
-        config.endpoint
-      );
+      const client = new FlareLogClient(config.apiKey, config.endpoint);
       const alertManager = new AlertManager(config.alertConfig);
 
       const allLogs: ReturnType<typeof transformTailEvent> = [];

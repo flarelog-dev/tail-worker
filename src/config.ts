@@ -5,14 +5,9 @@ import type { TailWorkerConfig, AlertConfig } from "./types";
 
 export function loadConfig(env: Record<string, string>): TailWorkerConfig {
   const apiKey = env.FLARELOG_API_KEY;
-  const project = env.FLARELOG_PROJECT;
 
   if (!apiKey) {
     throw new Error("FLARELOG_API_KEY is required. Set it via: wrangler secret put FLARELOG_API_KEY");
-  }
-
-  if (!project) {
-    throw new Error("FLARELOG_PROJECT is required. Set it via: wrangler secret put FLARELOG_PROJECT");
   }
 
   const alertConfig: AlertConfig = {
@@ -30,7 +25,6 @@ export function loadConfig(env: Record<string, string>): TailWorkerConfig {
 
   return {
     apiKey,
-    project,
     endpoint: env.FLARELOG_ENDPOINT ?? "https://flarelog.dev/api/trpc/log.ingest",
     alertConfig,
     minLogLevel: env.MIN_LOG_LEVEL ?? "warn",
