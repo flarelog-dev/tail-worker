@@ -4,50 +4,26 @@ compatibility_date = "2024-01-01"
 
 [vars]
 FLARELOG_ENDPOINT = "https://flarelog.dev/api/trpc/log.ingest"
-
-# Configure which producer Workers to monitor
-# Add your producer Worker names here
-[[tail_consumers]]
-service = "your-producer-worker-1"
-
-[[tail_consumers]]
-service = "your-producer-worker-2"
-
-# Secrets (set via wrangler secret put):
-# FLARELOG_API_KEY - Your FlareLog API key (scoped to a project)
-# ALERT_WEBHOOK_URL - Optional: webhook for critical alerts (Slack/Discord/HTTP)
-
-# Optional: Alert configuration
-[vars]
+# Alert configuration
 ALERT_ON_CPU_EXCEEDED = "true"
 ALERT_ON_MEMORY_EXCEEDED = "true"
 ALERT_ON_EXCEPTION = "true"
 ALERT_ON_EXCEEDED_CPU = "true"
 ALERT_ON_COST_SPIKE = "true"
-
-# Optional: Cost tracking
-[vars]
+# Cost tracking
 TRACK_COST = "true"
 PRICING_TIER = "paid" # Options: free, paid, enterprise
-
-# Optional: Cost thresholds
-[vars]
+# Cost thresholds
 COST_THRESHOLD_USD = "0.001" # Alert if single request costs more than $0.001
 COST_SPIKE_MULTIPLIER = "3" # Alert if cost is 3x above average
-
-# Optional: Filtering
-[vars]
+# Filtering
 MIN_LOG_LEVEL = "warn"
 FORWARD_CONSOLE_LOGS = "true"
 FORWARD_EXCEPTIONS = "true"
 FORWARD_OUTCOMES = "true"
-
-# Optional: Batching
-[vars]
+# Batching
 BATCH_SIZE = "10"
 BATCH_TIMEOUT_MS = "5000"
-
-# Optional: Performance thresholds
-[vars]
+# Performance thresholds
 CPU_THRESHOLD_MS = "50"
 DURATION_THRESHOLD_MS = "1000"
