@@ -1,7 +1,7 @@
 /**
  * Alerting system for critical Tail Worker events
  */
-import type { TailItem, AlertConfig } from "./types";
+import type { TailItem, AlertConfig, FlareLogEntry } from "./types";
 
 export class AlertManager {
   private config: AlertConfig;
@@ -14,19 +14,19 @@ export class AlertManager {
     this.config = config;
   }
 
-  async checkAndAlert(item: TailItem): Promise<void> {
-    const alerts: Promise<void>[] = [];
+  checkAndAlert(item: TailItem): FlareLogEntry[] {
+    const alerts: FlareLogEntry[] = [];
 
     if (this.config.onException && item.outcome === "exception") {
-      alerts.push(this.sendAlert("exception", item));
+      alerts.push(this.buildAlertEntry("exception", item));
     }
 
     if (this.config.onExceededCpu && item.outcome === "exceededCpu") {
-      alerts.push(this.sendAlert("cpu_exceeded", item));
+      alerts.push(this.buildAlertEntry("cpu_exceeded", item));
     }
 
     if (this.config.onMemoryExceeded && item.outcome === "exceededMemory") {
-      alerts.push(this.sendAlert("memory_exceeded", item));
+      alerts.push(this.buildAlertEntry("memory_exceeded", item));
     }
 
     if (
@@ -34,21 +34,18 @@ export class AlertManager {
       item.cpuTime &&
       item.cpuTime > this.config.cpuThresholdMs
     ) {
-      alerts.push(this.sendAlert("cpu_threshold", item));
+      alerts.push(this.buildAlertEntry("cpu_threshold", item));
     }
 
-    if (
-      item.duration &&
-      item.duration > this.config.durationThresholdMs
-    ) {
-      alerts.push(this.sendAlert("duration_threshold", item));
+    if (item.duration && item.duration > this.config.durationThresholdMs) {
+      alerts.push(this.buildAlertEntry("duration_threshold", item));
     }
 
     // Check for cost spikes
     if (this.config.onCostSpike && item.estimatedCost) {
       const costAlert = this.checkCostSpike(item);
       if (costAlert) {
-        alerts.push(this.sendAlert("cost_spike", item));
+        alerts.push(this.buildAlertEntry("cost_spike", item));
       }
     }
 
@@ -58,10 +55,10 @@ export class AlertManager {
       item.estimatedCost &&
       item.estimatedCost > this.config.costThresholdUsd
     ) {
-      alerts.push(this.sendAlert("cost_threshold", item));
+      alerts.push(this.buildAlertEntry("cost_threshold", item));
     }
 
-    await Promise.all(alerts);
+    return this.dedupAlerts(alerts);
   }
 
   private checkCostSpike(item: TailItem): boolean {
@@ -81,7 +78,7 @@ export class AlertManager {
     if (history.length < 10) return false;
 
     const avg = history.reduce((a, b) => a + b, 0) / history.length;
-    
+
     // Check if current cost is X times above average
     if (avg > 0 && item.estimatedCost > avg * this.config.costSpikeMultiplier) {
       return true;
@@ -90,74 +87,60 @@ export class AlertManager {
     return false;
   }
 
-  private async sendAlert(type: string, item: TailItem): Promise<void> {
-    const alertKey = `${type}:${item.scriptName}`;
+  private dedupAlerts(alerts: FlareLogEntry[]): FlareLogEntry[] {
+    const result: FlareLogEntry[] = [];
     const now = Date.now();
-    const lastAlert = this.lastAlertTimestamps.get(alertKey);
 
-    if (lastAlert && now - lastAlert < this.alertCooldownMs) {
-      return; // Skip if within cooldown
-    }
+    for (const alert of alerts) {
+      const type =
+        typeof alert.metadata?.alertType === "string"
+          ? alert.metadata.alertType
+          : "unknown";
+      const scriptName =
+        typeof alert.metadata?.scriptName === "string"
+          ? alert.metadata.scriptName
+          : "unknown";
+      const alertKey = `${type}:${scriptName}`;
+      const lastAlert = this.lastAlertTimestamps.get(alertKey);
 
-    this.lastAlertTimestamps.set(alertKey, now);
-
-    const message = this.buildAlertMessage(type, item);
-    console.error(`[ALERT] ${message}`);
-
-    if (this.config.webhookUrl) {
-      await this.sendWebhookAlert(message, item, type);
-    }
-  }
-
-  private buildAlertMessage(type: string, item: TailItem): string {
-    const messages: Record<string, string> = {
-      exception: `🚨 Worker "${item.scriptName}" crashed with exception`,
-      cpu_exceeded: `⚠️ Worker "${item.scriptName}" exceeded CPU limit`,
-      memory_exceeded: `⚠️ Worker "${item.scriptName}" exceeded memory limit`,
-      cpu_threshold: `📊 Worker "${item.scriptName}" CPU usage high (${item.cpuTime}ms)`,
-      duration_threshold: `⏱️ Worker "${item.scriptName}" slow (${item.duration}ms)`,
-      cost_spike: `💰 Worker "${item.scriptName}" cost spike detected ($${item.estimatedCost?.toFixed(6)})`,
-      cost_threshold: `💸 Worker "${item.scriptName}" cost above threshold ($${item.estimatedCost?.toFixed(6)})`,
-    };
-
-    return messages[type] ?? `Alert for ${item.scriptName}: ${type}`;
-  }
-
-  private async sendWebhookAlert(
-    message: string,
-    item: TailItem,
-    type: string
-  ): Promise<void> {
-    if (!this.config.webhookUrl) return;
-
-    const payload = {
-      text: message,
-      type,
-      scriptName: item.scriptName,
-      outcome: item.outcome,
-      cpuTime: item.cpuTime,
-      memoryUsage: item.memoryUsage,
-      duration: item.duration,
-      estimatedCost: item.estimatedCost,
-      timestamp: new Date(item.eventTimestamp).toISOString(),
-      url: item.event?.request?.url,
-      method: item.event?.request?.method,
-    };
-
-    try {
-      const response = await fetch(this.config.webhookUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
-      });
-
-      if (!response.ok) {
-        console.error(`[Alert] Failed to send webhook: ${response.status}`);
+      if (lastAlert && now - lastAlert < this.alertCooldownMs) {
+        continue;
       }
-    } catch (err) {
-      console.error("[Alert] Error sending webhook:", err);
+
+      this.lastAlertTimestamps.set(alertKey, now);
+      result.push(alert);
     }
+
+    return result;
+  }
+
+  private buildAlertEntry(type: string, item: TailItem): FlareLogEntry {
+    const messages: Record<string, string> = {
+      exception: `Worker "${item.scriptName}" crashed with exception`,
+      cpu_exceeded: `Worker "${item.scriptName}" exceeded CPU limit`,
+      memory_exceeded: `Worker "${item.scriptName}" exceeded memory limit`,
+      cpu_threshold: `Worker "${item.scriptName}" CPU usage high (${item.cpuTime}ms)`,
+      duration_threshold: `Worker "${item.scriptName}" slow (${item.duration}ms)`,
+      cost_spike: `Worker "${item.scriptName}" cost spike detected ($${item.estimatedCost?.toFixed(6)})`,
+      cost_threshold: `Worker "${item.scriptName}" cost above threshold ($${item.estimatedCost?.toFixed(6)})`,
+    };
+
+    return {
+      timestamp: new Date(item.eventTimestamp).toISOString(),
+      level: "ERROR",
+      message: messages[type] ?? `Alert for ${item.scriptName}: ${type}`,
+      source: `${item.scriptName}:alert`,
+      metadata: {
+        alertType: type,
+        scriptName: item.scriptName,
+        outcome: item.outcome,
+        cpuTime: item.cpuTime,
+        memoryUsage: item.memoryUsage,
+        duration: item.duration,
+        estimatedCost: item.estimatedCost,
+        url: item.event?.request?.url,
+        method: item.event?.request?.method,
+      },
+    };
   }
 }

@@ -2,7 +2,7 @@
  * Main Tail Worker entry point
  * Receives tail events from producer Workers and forwards to FlareLog
  */
-import type { TailItem, ExecutionContext } from "./types";
+import type { TailItem, ExecutionContext, FlareLogEntry } from "./types";
 import { loadConfig } from "./config";
 import { transformTailEvent } from "./transformer";
 import { FlareLogClient } from "./flarelog-client";
@@ -53,6 +53,7 @@ export default {
       const alertManager = new AlertManager(config.alertConfig);
 
       const allLogs: ReturnType<typeof transformTailEvent> = [];
+      const alertLogs: FlareLogEntry[] = [];
 
       for (const event of events) {
         // Estimate cost if tracking is enabled
@@ -64,17 +65,19 @@ export default {
           );
         }
 
-        // Check for alerts on critical events
-        await alertManager.checkAndAlert(event);
+        // Check for alerts on critical events and collect ERROR-level alert logs
+        const alerts = alertManager.checkAndAlert(event);
+        alertLogs.push(...alerts);
 
         // Transform and collect logs
         const logs = transformTailEvent(event);
         allLogs.push(...logs);
       }
 
-      // Send all logs to FlareLog
-      if (allLogs.length > 0) {
-        ctx.waitUntil(client.sendLogs(allLogs));
+      // Send all logs + alert entries to FlareLog
+      const logsToSend = [...allLogs, ...alertLogs];
+      if (logsToSend.length > 0) {
+        ctx.waitUntil(client.sendLogs(logsToSend));
       }
     } catch (err) {
       console.error("[FlareLog Tail Worker] Error processing tail events:", err);
