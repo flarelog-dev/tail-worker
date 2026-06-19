@@ -87,33 +87,16 @@ export interface FlareLogEntry {
   spanId?: string;
 }
 
-export interface AlertConfig {
-  webhookUrl?: string;
-  onCpuExceeded: boolean;
-  onMemoryExceeded: boolean;
-  onException: boolean;
-  onExceededCpu: boolean;
-  cpuThresholdMs: number;
-  durationThresholdMs: number;
-  /** Cost threshold in USD per request */
-  costThresholdUsd: number;
-  /** Alert on cost spikes */
-  onCostSpike: boolean;
-  /** Cost spike threshold (multiplier above average) */
-  costSpikeMultiplier: number;
-}
-
 export interface TailWorkerConfig {
   apiKey: string;
   endpoint: string;
-  alertConfig: AlertConfig;
   minLogLevel: string;
   forwardConsoleLogs: boolean;
   forwardExceptions: boolean;
   forwardOutcomes: boolean;
   batchSize: number;
   batchTimeoutMs: number;
-  /** Track and alert on cost */
+  /** Track and estimate cost per request */
   trackCost: boolean;
   /** Cloudflare Workers pricing tier (free, paid, enterprise) */
   pricingTier: "free" | "paid" | "enterprise";
@@ -122,4 +105,17 @@ export interface TailWorkerConfig {
 export interface ExecutionContext {
   waitUntil(promise: Promise<unknown>): void;
   passThroughOnException?(): void;
+}
+
+export interface Env {
+  FLARELOG_API_KEY: string;
+  FLARELOG_ENDPOINT?: string;
+  TRACK_COST?: string;
+  PRICING_TIER?: string;
+  MIN_LOG_LEVEL?: string;
+  FORWARD_CONSOLE_LOGS?: string;
+  FORWARD_EXCEPTIONS?: string;
+  FORWARD_OUTCOMES?: string;
+  BATCH_SIZE?: string;
+  BATCH_TIMEOUT_MS?: string;
 }

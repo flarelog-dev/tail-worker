@@ -4,18 +4,9 @@ compatibility_date = "2024-01-01"
 
 [vars]
 FLARELOG_ENDPOINT = "https://flarelog.dev/api/trpc/log.ingest"
-# Alert configuration
-ALERT_ON_CPU_EXCEEDED = "true"
-ALERT_ON_MEMORY_EXCEEDED = "true"
-ALERT_ON_EXCEPTION = "true"
-ALERT_ON_EXCEEDED_CPU = "true"
-ALERT_ON_COST_SPIKE = "true"
 # Cost tracking
 TRACK_COST = "true"
 PRICING_TIER = "paid" # Options: free, paid, enterprise
-# Cost thresholds
-COST_THRESHOLD_USD = "0.001" # Alert if single request costs more than $0.001
-COST_SPIKE_MULTIPLIER = "3" # Alert if cost is 3x above average
 # Filtering
 MIN_LOG_LEVEL = "warn"
 FORWARD_CONSOLE_LOGS = "true"
@@ -24,6 +15,3 @@ FORWARD_OUTCOMES = "true"
 # Batching
 BATCH_SIZE = "10"
 BATCH_TIMEOUT_MS = "5000"
-# Performance thresholds
-CPU_THRESHOLD_MS = "50"
-DURATION_THRESHOLD_MS = "1000"
