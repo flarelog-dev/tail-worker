@@ -16,7 +16,6 @@ export class FlareLogClient {
     if (logs.length === 0) return;
 
     const payload = {
-      apiKey: this.apiKey,
       logs: logs.map((log) => ({
         ...log,
         timestamp: log.timestamp ?? new Date().toISOString(),
@@ -27,6 +26,7 @@ export class FlareLogClient {
       const response = await fetch(this.endpoint, {
         method: "POST",
         headers: {
+          "Authorization": "Bearer " + this.apiKey,
           "Content-Type": "application/json",
         },
         body: JSON.stringify(payload),
