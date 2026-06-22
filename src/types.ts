@@ -90,6 +90,15 @@ export interface FlareLogEntry {
 export interface TailWorkerConfig {
   apiKey: string;
   endpoint: string;
+  /**
+   * Wire protocol to use when shipping logs to FlareLog.
+   * - `otlp` (default): OTLP/HTTP JSON to /api/v1/logs — the OpenTelemetry standard.
+   * - `trpc` (legacy):   the original tRPC envelope to /api/trpc/log.ingest.
+   *
+   * `otlp` is recommended for any FlareLog backend deployed on or after 2026-06-22.
+   * `trpc` is kept as a fallback for older backends that don't yet expose /api/v1/*.
+   */
+  protocol: "otlp" | "trpc";
   minLogLevel: string;
   forwardConsoleLogs: boolean;
   forwardExceptions: boolean;
@@ -109,6 +118,12 @@ export interface ExecutionContext {
 
 export interface Env {
   FLARELOG_API_KEY: string;
+  /**
+   * Wire protocol: "otlp" (default) or "trpc".
+   * - otlp → POST /api/v1/logs (OTLP/HTTP JSON)
+   * - trpc → POST /api/trpc/log.ingest (legacy FlareLog envelope)
+   */
+  FLARELOG_PROTOCOL?: string;
   FLARELOG_ENDPOINT?: string;
   TRACK_COST?: string;
   PRICING_TIER?: string;

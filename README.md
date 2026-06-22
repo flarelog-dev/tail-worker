@@ -1,6 +1,6 @@
 # FlareLog Tail Worker
 
-Cloudflare Tail Worker template for [FlareLog](https://flarelog.dev/) - captures infrastructure-level logs, CPU usage, memory consumption, and unhandled errors from your Workers.
+Cloudflare Tail Worker template for [FlareLog](https://flarelog.dev/) — captures infrastructure-level logs, CPU usage, memory consumption, and unhandled errors from your Workers and ships them to FlareLog using the **OpenTelemetry Protocol (OTLP/HTTP JSON)**.
 
 ## What is a Tail Worker?
 
@@ -17,13 +17,15 @@ A Tail Worker receives information about the execution of other Workers (produce
 ## Architecture
 
 ```
-[Producer Worker] → [Tail Worker] → [FlareLog Dashboard]
-     ↓                    ↓
-  SDK logs            Infrastructure logs
-  (business logic)    (CPU, memory, crashes)
+[Producer Worker] → [Tail Worker] → [FlareLog /api/v1/logs] → [Dashboard]
+     ↓                    ↓                ↑
+  SDK logs            Infrastructure      Any OTLP-compatible
+  (business logic)    logs (CPU, mem,     backend (Axiom, Grafana,
+                      crashes)            Honeycomb, self-hosted OTel
+                                          Collector…)
 ```
 
-Both streams feed into the same FlareLog project for unified observability.
+Both streams feed into the same FlareLog project for unified observability. The wire protocol is OTLP/HTTP JSON — the OpenTelemetry standard — so you are not locked into FlareLog's storage backend.
 
 ## Setup
 
@@ -46,6 +48,8 @@ npm install
 # Set your FlareLog API key (scoped to your project)
 wrangler secret put FLARELOG_API_KEY
 ```
+
+Generate a project API key from the FlareLog dashboard: **Projects → {project} → Settings → API keys → New key**. The key starts with `fl_`.
 
 ### 4. Configure which Workers to monitor
 
@@ -71,20 +75,110 @@ npm run deploy
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
-| `FLARELOG_API_KEY` | Yes | - | Your FlareLog API key (scoped to a project) |
-| `FLARELOG_ENDPOINT` | No | `https://flarelog.dev/api/trpc/log.ingest` | FlareLog API endpoint |
-| `TRACK_COST` | No | `true` | Enable cost tracking per request |
-| `PRICING_TIER` | No | `paid` | Cloudflare pricing tier (free, paid, enterprise) |
+| `FLARELOG_API_KEY` | Yes | — | Your FlareLog project API key (`fl_…`) |
+| `FLARELOG_PROTOCOL` | No | `otlp` | Wire protocol: `otlp` (OTLP/HTTP JSON → `/api/v1/logs`) or `trpc` (legacy envelope → `/api/trpc/log.ingest`) |
+| `FLARELOG_ENDPOINT` | No | `https://flarelog.dev/api/v1/logs` (otlp) / `https://flarelog.dev/api/trpc/log.ingest` (trpc) | FlareLog ingestion URL |
+| `TRACK_COST` | No | `true` | Enable per-request cost estimation |
+| `PRICING_TIER` | No | `paid` | Cloudflare pricing tier (free, paid, enterprise) — used for cost math |
 | `MIN_LOG_LEVEL` | No | `warn` | Minimum log level to forward |
-| `FORWARD_CONSOLE_LOGS` | No | `true` | Forward console.log output |
-| `FORWARD_EXCEPTIONS` | No | `true` | Forward exceptions |
-| `FORWARD_OUTCOMES` | No | `true` | Forward Worker outcomes |
+| `FORWARD_CONSOLE_LOGS` | No | `true` | Forward `console.log` / `console.warn` / `console.error` output |
+| `FORWARD_EXCEPTIONS` | No | `true` | Forward unhandled exceptions |
+| `FORWARD_OUTCOMES` | No | `true` | Forward Worker outcomes (ok, exceededCpu, …) |
 | `BATCH_SIZE` | No | `10` | Batch size for sending logs |
 | `BATCH_TIMEOUT_MS` | No | `5000` | Batch timeout (ms) |
 
+### Protocol selection
+
+The tail-worker supports two wire protocols. Pick the one matching your FlareLog backend:
+
+#### `otlp` (default — recommended)
+
+OTLP/HTTP JSON, the OpenTelemetry standard. Sends to `/api/v1/logs` with the body shape:
+
+```json
+{
+  "resourceLogs": [
+    {
+      "resource": { "attributes": [
+        { "key": "service.name", "value": { "stringValue": "checkout-api" } },
+        { "key": "deployment.environment", "value": { "stringValue": "production" } }
+      ]},
+      "scopeLogs": [
+        { "scope": { "name": "flarelog-tail-worker", "version": "1.1.0" },
+          "logRecords": [
+            {
+              "timeUnixNano": "1782122400000000000",
+              "severityNumber": 17,
+              "severityText": "ERROR",
+              "body": { "stringValue": "TypeError: Cannot read property 'id' of undefined" },
+              "attributes": [
+                { "key": "flarelog.source", "value": { "stringValue": "checkout-api:exception" } },
+                { "key": "estimatedCostUsd", "value": { "doubleValue": 0.0000128 } }
+              ],
+              "traceId": "…", "spanId": "…"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+Use this if your FlareLog backend was deployed **2026-06-22 or later**.
+
+#### `trpc` (legacy fallback)
+
+The original FlareLog-specific envelope. Sends to `/api/trpc/log.ingest` with body `{ logs: [...] }`.
+
+Use this only if your FlareLog backend predates the OTLP `/api/v1/*` endpoints. The legacy protocol does not interoperate with other OTel-compatible backends.
+
+#### Switching protocols
+
+In `wrangler.toml`:
+
+```toml
+[vars]
+FLARELOG_PROTOCOL = "otlp"            # or "trpc"
+FLARELOG_ENDPOINT = "https://flarelog.dev/api/v1/logs"  # adjust to match
+```
+
+If you set `FLARELOG_PROTOCOL=otlp` but leave the endpoint pointing at `/trpc/log.ingest`, the tail-worker logs a warning at startup but still tries to send — fix the endpoint to silence the warning.
+
+## How OTLP mapping works
+
+Each Tail Worker event produces multiple FlareLog log entries (console, exception, outcome, performance). The OTLP encoder (`src/otlp-encoder.ts`) groups them by producer worker script name and emits one `resourceLogs[]` entry per service.
+
+| FlareLog field | OTLP destination |
+|----------------|------------------|
+| `source` prefix before `:` (e.g. `checkout-api` from `checkout-api:console`) | `resource.attributes["service.name"]` |
+| `metadata.environment` / `metadata.env` | `resource.attributes["deployment.environment"]` |
+| `metadata.colo` | `resource.attributes["cloud.region"]` (also kept as a record attribute) |
+| `metadata.pricingTier` | `resource.attributes["flarelog.pricing_tier"]` |
+| `level` | `severityNumber` + `severityText` (TRACE=1, DEBUG=5, INFO=9, WARN=13, ERROR=17, FATAL=21) |
+| `message` | `body.stringValue` |
+| `timestamp` (ISO 8601) | `timeUnixNano` (string-encoded nanoseconds) |
+| Full `source` field | `logRecord.attributes["flarelog.source"]` (preserved for dashboard filtering) |
+| All other `metadata` fields | `logRecord.attributes[]` — including `estimatedCostUsd`, `cpuTimeMs`, `memoryUsageBytes`, `durationMs`, etc. |
+| `traceId` / `spanId` | `logRecord.traceId` / `logRecord.spanId` (omitted when empty) |
+
+### AnyValue type dispatch
+
+JavaScript types are mapped to OTLP `AnyValue` variants per spec:
+
+| JS type | OTLP variant |
+|---------|--------------|
+| `string` | `stringValue` |
+| Safe integer | `intValue` (string-encoded int64) |
+| Other number | `doubleValue` |
+| `boolean` | `boolValue` |
+| `Array` | `arrayValue.values[]` (recursively encoded) |
+| Plain object | `kvlistValue.values[]` (recursively encoded) |
+| `null` / `undefined` | `stringValue: ""` / omitted |
+
 ## Alerting
 
-Alerting (error cooldown, cost spike detection, cost threshold alerts, and email delivery) is handled entirely server-side by the [FlareLog.dev](https://flarelog.dev/) platform. The tail-worker is a thin forwarder — it captures infrastructure data, estimates cost, and sends it to FlareLog. The platform then:
+Alerting (error cooldown, cost spike detection, cost threshold alerts, and email delivery) is handled entirely server-side by the [FlareLog.dev](https://flarelog.dev/) platform. The tail-worker is a thin forwarder — it captures infrastructure data, estimates cost, and sends it via OTLP. The platform then:
 
 - Fingerprints and groups similar errors with a 1-hour cooldown
 - Tracks cost events in its database and detects cost spikes (configurable multiplier above rolling average)
@@ -110,7 +204,7 @@ Memory is fixed at 128 MB on Workers and is not a billing dimension.
 - Simple request (1ms CPU): ~$0.0000003 + $0.0000125 = ~$0.0000128
 - Heavy computation (100ms CPU): ~$0.0000003 + $0.00125 = ~$0.00125
 
-Cost data is included in all log entries as `estimatedCost`.
+Cost data is included in every log record's attributes as both `estimatedCost` and `estimatedCostUsd`. The FlareLog backend's `extractCostFromMetadata()` looks for these exact keys after decoding the OTLP payload, so cost-burn alerts continue to work end-to-end.
 
 ## What Gets Logged
 
@@ -132,6 +226,19 @@ Cost data is included in all log entries as `estimatedCost`.
 
 Both appear in the same FlareLog dashboard with `source` field distinguishing them.
 
+## Development
+
+```bash
+# Typecheck
+npm run check
+
+# Run OTLP encoder unit tests
+npx tsx test/otlp-encoder.test.ts
+
+# Deploy
+npm run deploy
+```
+
 ## Requirements
 
 - Cloudflare Workers **Paid** or **Enterprise** plan (Tail Workers require paid plan)
@@ -146,4 +253,5 @@ MIT
 
 - [FlareLog Documentation](https://flarelog.dev/docs)
 - [Cloudflare Tail Workers](https://developers.cloudflare.com/workers/observability/logs/tail-workers/)
+- [OpenTelemetry OTLP/HTTP spec](https://opentelemetry.io/docs/specs/otlp/#otlphttp)
 - Issues: [GitHub Issues](https://github.com/flarelog-dev/tail-worker/issues)

@@ -3,7 +3,14 @@ main = "src/index.ts"
 compatibility_date = "2024-01-01"
 
 [vars]
-FLARELOG_ENDPOINT = "https://flarelog.dev/api/trpc/log.ingest"
+# Wire protocol: "otlp" (OTLP/HTTP JSON, default) or "trpc" (legacy envelope).
+# OTLP is the OpenTelemetry standard and works with any FlareLog backend deployed
+# 2026-06-22 or later. Switch to "trpc" only if your FlareLog backend predates the
+# /api/v1/* OTLP endpoints.
+FLARELOG_PROTOCOL = "otlp"
+# OTLP/JSON logs endpoint (default). For the legacy tRPC protocol use:
+#   https://flarelog.dev/api/trpc/log.ingest
+FLARELOG_ENDPOINT = "https://flarelog.dev/api/v1/logs"
 # Cost tracking
 TRACK_COST = "true"
 PRICING_TIER = "paid" # Options: free, paid, enterprise
