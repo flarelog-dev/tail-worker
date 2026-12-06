@@ -80,10 +80,10 @@ npm run deploy
 | `FLARELOG_ENDPOINT` | No | `https://flarelog.dev/api/v1/logs` (otlp) / `https://flarelog.dev/api/trpc/log.ingest` (trpc) | FlareLog ingestion URL |
 | `TRACK_COST` | No | `true` | Enable per-request cost estimation |
 | `PRICING_TIER` | No | `paid` | Cloudflare pricing tier (free, paid, enterprise) — used for cost math |
-| `MIN_LOG_LEVEL` | No | `warn` | Minimum log level to forward |
+| `MIN_LOG_LEVEL` | No | `warn` | Minimum level to send: `debug`, `info`, `warn`, `error`. At `warn`, a request that succeeds without warnings sends nothing. At `info`, every request sends one entry with its CPU time, memory, duration and cost (see [Log volume](#log-volume)) |
 | `FORWARD_CONSOLE_LOGS` | No | `true` | Forward `console.log` / `console.warn` / `console.error` output |
 | `FORWARD_EXCEPTIONS` | No | `true` | Forward unhandled exceptions |
-| `FORWARD_OUTCOMES` | No | `true` | Forward Worker outcomes (ok, exceededCpu, …) |
+| `FORWARD_OUTCOMES` | No | `true` | Forward Worker outcomes (ok, exceededCpu, …) with CPU time, memory, duration and cost |
 | `BATCH_SIZE` | No | `10` | Batch size for sending logs |
 | `BATCH_TIMEOUT_MS` | No | `5000` | Batch timeout (ms) |
 
@@ -113,7 +113,7 @@ OTLP/HTTP JSON, the OpenTelemetry standard. Sends to `/api/v1/logs` with the bod
               "body": { "stringValue": "TypeError: Cannot read property 'id' of undefined" },
               "attributes": [
                 { "key": "flarelog.source", "value": { "stringValue": "checkout-api:exception" } },
-                { "key": "estimatedCostUsd", "value": { "doubleValue": 0.0000128 } }
+                { "key": "estimatedCostUsd", "value": { "doubleValue": 0.00000032 } }
               ],
               "traceId": "…", "spanId": "…"
             }
@@ -147,7 +147,7 @@ If you set `FLARELOG_PROTOCOL=otlp` but leave the endpoint pointing at `/trpc/lo
 
 ## How OTLP mapping works
 
-Each Tail Worker event produces multiple FlareLog log entries (console, exception, outcome, performance). The OTLP encoder (`src/otlp-encoder.ts`) groups them by producer worker script name and emits one `resourceLogs[]` entry per service.
+Each Tail Worker event produces multiple FlareLog log entries (console, exception, outcome). The OTLP encoder (`src/otlp-encoder.ts`) groups them by producer worker script name and emits one `resourceLogs[]` entry per service.
 
 | FlareLog field | OTLP destination |
 |----------------|------------------|
@@ -159,7 +159,7 @@ Each Tail Worker event produces multiple FlareLog log entries (console, exceptio
 | `message` | `body.stringValue` |
 | `timestamp` (ISO 8601) | `timeUnixNano` (string-encoded nanoseconds) |
 | Full `source` field | `logRecord.attributes["flarelog.source"]` (preserved for dashboard filtering) |
-| All other `metadata` fields | `logRecord.attributes[]` — including `estimatedCostUsd`, `cpuTimeMs`, `memoryUsageBytes`, `durationMs`, etc. |
+| All other `metadata` fields | `logRecord.attributes[]` — including `estimatedCostUsd`, `cpuTime`, `memoryUsage`, `duration`, etc. |
 | `traceId` / `spanId` | `logRecord.traceId` / `logRecord.spanId` (omitted when empty) |
 
 ### AnyValue type dispatch
@@ -195,16 +195,27 @@ The Tail Worker estimates cost per request based on:
 
 **Cost estimation formula (Cloudflare Workers pricing):**
 ```
-Cost = (Requests × $0.30/million) + (CPU-ms × $12.50/million)
+Cost = (Requests × $0.30/million) + (CPU-ms × $0.02/million)
 ```
 
-Memory is fixed at 128 MB on Workers and is not a billing dimension.
+These are [Cloudflare's list prices](https://developers.cloudflare.com/workers/platform/pricing/) for the Standard usage model. The estimate ignores the monthly included allowance (10 million requests and 30 million CPU-ms), so it is the cost of a request once that allowance is used up. Memory is not a billing dimension.
 
 **Example costs (Paid plan):**
-- Simple request (1ms CPU): ~$0.0000003 + $0.0000125 = ~$0.0000128
-- Heavy computation (100ms CPU): ~$0.0000003 + $0.00125 = ~$0.00125
+- Simple request (1ms CPU): $0.0000003 + $0.00000002 = $0.00000032
+- Heavy computation (100ms CPU): $0.0000003 + $0.000002 = $0.0000023
 
-Cost data is included in every log record's attributes as both `estimatedCost` and `estimatedCostUsd`. The FlareLog backend's `extractCostFromMetadata()` looks for these exact keys after decoding the OTLP payload, so cost-burn alerts continue to work end-to-end.
+Cost data is included in each request's outcome entry as both `estimatedCost` and `estimatedCostUsd`, once per request, so FlareLog counts each request once. Outcome entries for successful requests are `info`, so set `MIN_LOG_LEVEL=info` to track cost for every request, not only failed ones. The FlareLog backend's `extractCostFromMetadata()` looks for these exact keys after decoding the OTLP payload, so cost-burn alerts continue to work end-to-end.
+
+## Log volume
+
+Every entry the Tail Worker sends counts toward your FlareLog plan, and a Worker can get far more requests than it writes logs. What each request sends:
+
+| `MIN_LOG_LEVEL` | Successful request, no warnings | Failed request |
+|---|---|---|
+| `warn` (default) | nothing | the exception (if any) and the outcome, plus any warnings and errors it logged |
+| `info` | 1 entry (its outcome, with CPU, memory and cost), plus `console.log`/`info` lines | same as above, plus `console.log`/`info` lines |
+
+With `info`, 100,000 requests a month is at least 100,000 log entries. Keep `warn` unless your plan covers that.
 
 ## What Gets Logged
 

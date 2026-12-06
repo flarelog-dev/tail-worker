@@ -2,6 +2,7 @@
  * Configuration loader for Tail Worker
  */
 import type { TailWorkerConfig, Env } from "./types";
+import { parseLevel } from "./filter";
 
 const DEFAULT_OTLP_ENDPOINT = "https://flarelog.dev/api/v1/logs";
 const DEFAULT_TRPC_ENDPOINT = "https://flarelog.dev/api/trpc/log.ingest";
@@ -50,7 +51,7 @@ export function loadConfig(env: Env): TailWorkerConfig {
     apiKey,
     endpoint,
     protocol,
-    minLogLevel: env.MIN_LOG_LEVEL ?? "warn",
+    minLogLevel: parseLevel(env.MIN_LOG_LEVEL),
     forwardConsoleLogs: env.FORWARD_CONSOLE_LOGS !== "false",
     forwardExceptions: env.FORWARD_EXCEPTIONS !== "false",
     forwardOutcomes: env.FORWARD_OUTCOMES !== "false",

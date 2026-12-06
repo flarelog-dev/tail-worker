@@ -21,13 +21,9 @@ export function transformTailEvent(item: TailItem): FlareLogEntry[] {
     }
   }
 
-  // Transform outcome (always log outcomes)
+  // One outcome entry per invocation. It carries CPU time, memory, duration and
+  // the cost estimate; FlareLog counts each entry with a cost as one request.
   entries.push(transformOutcome(item, baseMetadata));
-
-  // Transform performance metrics
-  if (item.cpuTime || item.memoryUsage || item.duration) {
-    entries.push(transformPerformance(item, baseMetadata));
-  }
 
   return entries;
 }
@@ -154,32 +150,6 @@ function transformOutcome(
     level: levelMap[item.outcome] ?? "INFO",
     message: `Worker ${item.scriptName} completed with outcome: ${item.outcome}`,
     source: `${item.scriptName}:outcome`,
-    metadata,
-  };
-}
-
-function transformPerformance(
-  item: TailItem,
-  baseMetadata: Record<string, unknown>
-): FlareLogEntry {
-  const metadata: Record<string, unknown> = {
-    ...baseMetadata,
-    cpuTimeMs: item.cpuTime,
-    memoryUsageBytes: item.memoryUsage,
-    durationMs: item.duration,
-  };
-
-  // Add estimated cost if available
-  if (item.estimatedCost) {
-    metadata.estimatedCost = item.estimatedCost;
-    metadata.estimatedCostUsd = item.estimatedCost;
-  }
-
-  return {
-    timestamp: new Date(item.eventTimestamp).toISOString(),
-    level: "INFO",
-    message: `Performance metrics for ${item.scriptName}`,
-    source: `${item.scriptName}:performance`,
     metadata,
   };
 }
