@@ -113,7 +113,8 @@ export interface TailWorkerConfig {
    * `trpc` is kept as a fallback for older backends that don't yet expose /api/v1/*.
    */
   protocol: "otlp" | "trpc";
-  minLogLevel: string;
+  /** Entries below this level are not sent. Default WARN. */
+  minLogLevel: FlareLogEntry["level"];
   forwardConsoleLogs: boolean;
   forwardExceptions: boolean;
   forwardOutcomes: boolean;

@@ -8,27 +8,8 @@ import type { TailItem, ExecutionContext, Env } from "./types";
 import { loadConfig } from "./config";
 import { transformTailEvent } from "./transformer";
 import { FlareLogClient } from "./flarelog-client";
-
-// Cloudflare Workers pricing (per million requests / CPU-ms)
-const PRICING_RATES = {
-  free: 0, // Free tier
-  paid: 0.30, // $0.30 per million requests
-  enterprise: 0.25, // Custom pricing, using $0.25 as estimate
-};
-
-// Cloudflare Workers bills by CPU time (ms), not GB-seconds (that's AWS Lambda).
-// Memory (fixed 128 MB) is not a billing dimension.
-function estimateCost(
-  cpuTimeMs: number | undefined,
-  pricingTier: "free" | "paid" | "enterprise"
-): number | undefined {
-  if (!cpuTimeMs || pricingTier === "free") return undefined;
-
-  const requestCost = PRICING_RATES[pricingTier] / 1_000_000; // Cost per request
-  const computeCost = (cpuTimeMs / 1_000_000) * 12.50; // $12.50 per million CPU-ms
-
-  return requestCost + computeCost;
-}
+import { estimateCost } from "./cost";
+import { shouldForward } from "./filter";
 
 export default {
   async tail(
@@ -51,9 +32,10 @@ export default {
           );
         }
 
-        // Transform and collect logs
-        const logs = transformTailEvent(event);
-        allLogs.push(...logs);
+        // Transform, keep what the settings allow, and collect
+        for (const entry of transformTailEvent(event)) {
+          if (shouldForward(entry, config)) allLogs.push(entry);
+        }
       }
 
       // Send all logs to FlareLog — the platform handles alerting server-side

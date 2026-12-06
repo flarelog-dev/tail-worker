@@ -23,7 +23,7 @@
   "scripts": {
     "build": "tsc",
     "check": "tsc --noEmit",
-    "test": "tsx test/otlp-encoder.test.ts && tsx test/transformer.test.ts",
+    "test": "tsx test/otlp-encoder.test.ts && tsx test/transformer.test.ts && tsx test/filter-cost.test.ts",
     "deploy": "wrangler deploy",
     "dev": "wrangler dev"
   },
