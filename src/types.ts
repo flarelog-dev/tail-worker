@@ -69,12 +69,26 @@ export interface TailLog {
   timestamp: number;
   level: "debug" | "info" | "log" | "warn" | "error";
   message: unknown[];
+  /**
+   * One entry per console argument: the error's details when that argument was
+   * an Error (e.g. `console.error("failed:", err)`), otherwise `null`.
+   */
+  errorInfo?: (TailErrorInfo | null)[];
+}
+
+export interface TailErrorInfo {
+  name: string;
+  message: string;
+  /** Source-mapped by Cloudflare when the Worker is deployed with source maps. */
+  stack?: string;
 }
 
 export interface TailException {
   timestamp: number;
   name: string;
   message: string;
+  /** Source-mapped by Cloudflare when the Worker is deployed with source maps. */
+  stack?: string;
 }
 
 export interface FlareLogEntry {

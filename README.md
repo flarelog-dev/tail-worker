@@ -213,10 +213,14 @@ Cost data is included in every log record's attributes as both `estimatedCost` a
 - CPU time and memory usage
 - **Estimated cost per request (USD)**
 - Console log output (debug, info, warn, error)
-- Unhandled exceptions with stack traces
+- Unhandled exceptions with stack traces, and the stack of any `Error` passed to `console.error`
 - Request/response details (method, URL, status)
 - Colo region and subrequest count
 - Wall clock duration
+
+### Readable stack traces
+
+Stack traces arrive under the `stack` attribute, which the FlareLog issue page shows. Cloudflare applies your Worker's source maps to the stacks in tail events, so they point at your original files and lines instead of the minified bundle. Wrangler uploads source maps by default from 4.150; on older versions, set `upload_source_maps = true` in the **producer** Worker's `wrangler.toml`.
 
 ### From SDK (application)
 - Custom business logs

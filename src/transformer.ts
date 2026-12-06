@@ -1,7 +1,7 @@
 /**
  * Transform Cloudflare Tail events into FlareLog format
  */
-import type { TailItem, TailLog, TailException, FlareLogEntry } from "./types";
+import type { TailItem, TailLog, TailErrorInfo, TailException, FlareLogEntry } from "./types";
 
 export function transformTailEvent(item: TailItem): FlareLogEntry[] {
   const entries: FlareLogEntry[] = [];
@@ -77,16 +77,27 @@ function transformLog(
     error: "ERROR",
   };
 
+  const metadata: Record<string, unknown> = {
+    ...baseMetadata,
+    consoleLevel: log.level,
+    consoleArgs: log.message,
+  };
+
+  // `console.error("failed:", err)`: keep the error's details and stack.
+  const errors = (log.errorInfo ?? []).filter((info): info is TailErrorInfo => !!info);
+  const error = errors.find((info) => info.stack) ?? errors[0];
+  if (error) {
+    metadata.errorName = error.name;
+    metadata.errorMessage = error.message;
+    if (error.stack) metadata.stack = error.stack;
+  }
+
   return {
     timestamp: new Date(log.timestamp).toISOString(),
     level: levelMap[log.level] ?? "INFO",
     message: formatConsoleMessage(log.message),
     source: `${scriptName}:console`,
-    metadata: {
-      ...baseMetadata,
-      consoleLevel: log.level,
-      consoleArgs: log.message,
-    },
+    metadata,
   };
 }
 
@@ -104,6 +115,8 @@ function transformException(
       ...baseMetadata,
       exceptionName: exception.name,
       exceptionMessage: exception.message,
+      // `stack` is the key FlareLog reads for its stack trace view.
+      ...(exception.stack ? { stack: exception.stack } : {}),
     },
   };
 }
