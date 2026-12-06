@@ -51,23 +51,30 @@ wrangler secret put FLARELOG_API_KEY
 
 Generate a project API key from the FlareLog dashboard: **Projects → {project} → Settings → API keys → New key**. The key starts with `fl_`.
 
-### 4. Configure which Workers to monitor
-
-Edit `wrangler.toml`:
-
-```toml
-[[tail_consumers]]
-service = "your-producer-worker-1"
-
-[[tail_consumers]]
-service = "your-producer-worker-2"
-```
-
-### 5. Deploy
+### 4. Deploy
 
 ```bash
 npm run deploy
 ```
+
+This deploys a Worker named `flarelog-tail-worker` (the `name` in this repo's `wrangler.toml`).
+
+### 5. Attach it to the Workers you want to monitor
+
+`tail_consumers` goes in the config of **each Worker you want to monitor**, not in this repo. Add this to that Worker's `wrangler.toml`, then redeploy it:
+
+```toml
+[[tail_consumers]]
+service = "flarelog-tail-worker"
+```
+
+With `wrangler.jsonc`:
+
+```jsonc
+"tail_consumers": [{ "service": "flarelog-tail-worker" }]
+```
+
+Repeat for every Worker you want to monitor.
 
 ## Configuration
 
